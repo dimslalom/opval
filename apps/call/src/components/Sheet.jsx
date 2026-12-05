@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { useGlass } from '../lib/glass';
 
 // A modal on the native <dialog>: focus trap, Esc and the backdrop come free. Esc is caught on
 // `cancel` as well as `close`, since some browsers close the dialog without ever firing `close`.
@@ -14,6 +15,7 @@ const outside = (e, el) => {
 
 export default function Sheet({ open, onClose, title, head, side, size, pickedSide, style, children }) {
   const ref = useRef(null);
+  useGlass(ref, { bezel: 22, scale: 36, blur: 10, chroma: 0.12, saturate: 1.6 }, open);
 
   useEffect(() => {
     const d = ref.current;

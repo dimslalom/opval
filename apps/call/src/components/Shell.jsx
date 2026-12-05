@@ -18,6 +18,7 @@ import { playHome, showsPlayHome } from '../lib/playNavigation';
 import HowTo from './HowTo';
 import Sheet from './Sheet';
 import AccountForm from './AccountForm';
+import { Hud, HudTabs } from './Hud';
 import MatchDashboard from './MatchDashboard';
 import useBingoUpdate from '../lib/useBingoUpdate';
 
@@ -84,9 +85,9 @@ export default function Shell() {
 
   return (
     <>
-      <header className="hud play-hud">
+      <Hud className="hud play-hud">
         <button className="icon" aria-label="Game menu" onClick={() => setSheet('menu')}><Icon name="menu" /></button>
-        <nav className="hud-tabs" aria-label="Play">
+        <HudTabs label="Play">
           <Link to={playHome} className={`hud-tab${matches ? ' on' : ''}`} aria-current={matches ? 'page' : undefined}>
             <Icon name="matches" size={18} />
             <span>Matches</span>
@@ -98,7 +99,7 @@ export default function Shell() {
               {t.icon === 'cards' && state?.freePacks > 0 && <span className="tab-update" aria-label={`${state.freePacks} free packs available`}>{state.freePacks > 99 ? '99+' : state.freePacks}</span>}
             </NavLink>
           ))}
-        </nav>
+        </HudTabs>
         <div className="hud-right">
           {state && (
             <button className="chip" aria-label={`${score} points, ${state.credits} credits. Open stats`} onClick={() => setSheet('stats')}>
@@ -108,7 +109,7 @@ export default function Shell() {
           )}
           <button className="icon" aria-label="How to play" onClick={() => setSheet('help')}><Icon name="help" /></button>
         </div>
-      </header>
+      </Hud>
       {import.meta.env.DEV && sessionStorage.getItem('opval-offline-preview') === '1' && <div className="offline-banner" role="status">Offline test account · Sample matches and standings · Reload to reset</div>}
       <main className={`page${matches ? ' page-dashboard' : ''}`}>
         <Outlet />

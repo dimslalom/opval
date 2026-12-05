@@ -5,6 +5,7 @@ import { playHome, showsPlayHome } from '../lib/playNavigation';
 import { useSession } from '../lib/sessionContext';
 import SessionProvider from './SessionProvider';
 import Sheet from './Sheet';
+import { Hud, HudTabs } from './Hud';
 import AccountForm, { AccountSettings } from './AccountForm';
 
 function AccountButton() {
@@ -43,17 +44,17 @@ function Frame() {
   useEffect(() => { window.scrollTo(0, 0); }, [pathname, play]);
   return (
     <div className="shell">
-      <header className="hud">
+      <Hud>
         <Link className="hud-brand" to="/" aria-label="OpVAL rosters"><img src="/opval-logo.svg" alt="" /></Link>
-        <nav className="hud-tabs" aria-label="Sections">
+        <HudTabs label="Sections">
           {tabs.map(({ to, label, Icon, active }) => (
             <Link key={to} to={to} className={`hud-tab${active ? ' on' : ''}`} aria-current={active ? 'page' : undefined}>
               <Icon size={18} stroke={2} aria-hidden="true" /><span>{label}</span>
             </Link>
           ))}
-        </nav>
+        </HudTabs>
         <AccountButton />
-      </header>
+      </Hud>
       <Outlet />
       {!graph && <footer className="public-foot">
         <span>Roster data from the Riot Games Global Contract Database.</span>
