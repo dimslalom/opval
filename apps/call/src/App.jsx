@@ -30,7 +30,7 @@ const page = el => <Suspense fallback={<p className="loading">Loading</p>}>{el}<
 function RosterHomeOrPlay() {
   const location = useLocation();
   if (location.pathname === '/' && !showsPlayHome(location)) {
-    return <main className="page">{page(<Rosters />)}</main>;
+    return <main className="page page-home">{page(<Rosters />)}</main>;
   }
   return <GameProvider><Shell /></GameProvider>;
 }

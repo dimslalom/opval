@@ -4,13 +4,27 @@ import { cardFor } from './rosterCards';
 const imageCache = new Map();
 const logoPresentation = new WeakMap();
 
+function hexLuminance(hex) {
+  if (typeof hex !== 'string' || !/^#[0-9a-f]{6}$/i.test(hex)) return 0.5;
+  const r = parseInt(hex.slice(1, 3), 16) / 255;
+  const g = parseInt(hex.slice(3, 5), 16) / 255;
+  const b = parseInt(hex.slice(5, 7), 16) / 255;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+// Keep node borders visible on dark #0d0f17 surfaces; very dark org primaries fall back to league color.
+export function readableRingColor(accent, fallback = '#90baff') {
+  if (!accent || hexLuminance(accent) < 0.16) return fallback;
+  return accent;
+}
+
 export function teamLogoPresentation(img) {
   if (logoPresentation.has(img)) return logoPresentation.get(img);
   const width = img.naturalWidth;
   const height = img.naturalHeight;
   const sample = document.createElement('canvas');
   sample.width = sample.height = 48;
-  let result = { sx: 0, sy: 0, sw: width, sh: height, background: '#20242e', visible: true };
+  let result = { sx: 0, sy: 0, sw: width, sh: height, background: '#171c29', visible: true };
   try {
     const ctx = sample.getContext('2d', { willReadFrequently: true });
     if (!ctx) return result;
@@ -36,7 +50,7 @@ export function teamLogoPresentation(img) {
         sx, sy,
         sw: Math.min(48, right + 2) * width / 48 - sx,
         sh: Math.min(48, bottom + 2) * height / 48 - sy,
-        background: light / weight < 0.43 ? '#e8e9ed' : '#20242e',
+        background: light / weight < 0.4 ? '#eaedf2' : '#171c29',
         visible: true,
       };
     } else {
@@ -55,14 +69,24 @@ export function playerPhotoUrl(handle, teamName) {
   return photo && !photo.includes('placeholder') ? photo : null;
 }
 
-export function teamLogoUrl(tag, name) {
-  return logoFor(tag) ?? logoForName(name) ?? null;
+export function teamLogoUrl(tag, name, aliases = []) {
+  const direct = logoFor(tag) ?? logoForName(name);
+  if (direct) return direct;
+  for (const alias of aliases) {
+    const found = logoFor(alias) ?? logoForName(alias);
+    if (found) return found;
+  }
+  return null;
 }
 
-export function teamAccentColor(tag, name, fallback = '#6e778b') {
-  const resolvedTag = tag || tagForName(name);
-  const colors = colorsFor(resolvedTag);
-  return colors?.[0] ?? fallback;
+export function teamAccentColor(tag, name, fallback = '#6e778b', aliases = []) {
+  const candidates = [tag, tagForName(name), ...aliases];
+  for (const cand of candidates) {
+    if (!cand) continue;
+    const colors = colorsFor(cand);
+    if (colors?.[0] && colors[0] !== '#6e778b') return colors[0];
+  }
+  return fallback;
 }
 
 export function getCachedImage(src, onLoad) {
@@ -90,10 +114,15 @@ export function getCachedImage(src, onLoad) {
   return null;
 }
 
+export function logoBackingColor(src, onLoad) {
+  const img = getCachedImage(src, onLoad);
+  if (!img || !img.naturalWidth) return '#171c29';
+  return teamLogoPresentation(img).background;
+}
+
 export function buildMediaMap(network) {
   const playerLatestTeam = new Map();
   const teamCount = new Map();
-  const activeTeams = new Map();
   const playerLeagues = new Map();
 
   for (const edge of network.edges) {
@@ -102,7 +131,6 @@ export function buildMediaMap(network) {
     playerLeagues.get(edge.player).add(network.nodes.get(edge.team)?.league);
     const maxSeen = Math.max(0, ...edge.stints.map(s => s.lastSeenAt ?? 0));
     const isLatest = edge.stints.some(s => s.latest);
-    if (isLatest) activeTeams.set(edge.player, edge.team);
     const prev = playerLatestTeam.get(edge.player);
     if (!prev || (isLatest && !prev.isLatest) || (isLatest === prev.isLatest && maxSeen > prev.maxSeen)) {
       playerLatestTeam.set(edge.player, { teamKey: edge.team, isLatest, maxSeen });
@@ -113,11 +141,12 @@ export function buildMediaMap(network) {
   for (const [key, node] of network.nodes) {
     if (node.type === 'team') {
       const leagueColor = network.leagues.get(node.league) ?? '#90baff';
+      const rawAccent = teamAccentColor(node.tag, node.name, leagueColor, node.aliases ?? []);
       media.set(key, {
         kind: 'team',
-        src: teamLogoUrl(node.tag, node.name),
+        src: teamLogoUrl(node.tag, node.name, node.aliases ?? []),
         ringColor: leagueColor,
-        accent: teamAccentColor(node.tag, node.name, leagueColor),
+        accent: readableRingColor(rawAccent, leagueColor),
         monogram: (node.tag || node.name || '?').slice(0, 4).toUpperCase(),
         latestTeamKey: null,
         teamCount: 0,
@@ -132,7 +161,7 @@ export function buildMediaMap(network) {
         kind: 'player',
         src: playerPhotoUrl(node.handle, teamNode?.name),
         ringColor: latest?.isLatest ? leagueColor : '#7e8da6',
-        accent: teamNode ? teamAccentColor(teamNode.tag, teamNode.name, '#303a4b') : '#303a4b',
+        accent: teamNode ? teamAccentColor(teamNode.tag, teamNode.name, '#303a4b', teamNode.aliases ?? []) : '#303a4b',
         monogram: String(node.handle ?? '?').slice(0, 2).toUpperCase(),
         latestTeamKey: latest?.teamKey ?? null,
         latestTeamName: teamNode?.name ?? null,

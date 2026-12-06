@@ -12,6 +12,7 @@ on:
       - 'shared'
       - '.gitmodules'
       - 'worker/feed/**'
+      - 'worker/roster/**'
       - 'migrations/**'
       - 'package.json'
       - 'package-lock.json'

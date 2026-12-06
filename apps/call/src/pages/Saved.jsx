@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useSession } from '../lib/sessionContext';
 import { loadDrafts, newId, saveDrafts } from '../lib/drafts';
 import { deleteWorkspace, draftFrom, getWorkspace, listShares, listWorkspaces, revokeShare } from '../lib/workspaces';
@@ -54,28 +54,49 @@ export default function Saved() {
     } catch (e) { setError(e.message); }
   };
 
-  if (!session?.checked) return <section className="roster-page"><p className="loading">Loading</p></section>;
+  if (!session?.checked) return <section className="stage-center"><p className="stage-hint">Loading…</p></section>;
+  if (!user) {
+    return (
+      <section className="stage-center">
+        <div className="stage-head">
+          <h1>Saved</h1>
+          <p className="stage-sub">Sign in from the top bar to save custom lineups to your account and manage share links.</p>
+        </div>
+        <div className="stage-chips">
+          <Link className="team-pill" to="/sandbox">Open Sandbox</Link>
+        </div>
+      </section>
+    );
+  }
+  if (list && !list.length && !error) {
+    return (
+      <section className="stage-center">
+        <div className="stage-head">
+          <h1>Saved</h1>
+          <p className="stage-sub">No saved lineups yet. Build one in the Sandbox and save it to your account.</p>
+        </div>
+        <div className="stage-chips">
+          <Link className="sandbox-start-btn" to="/sandbox">Open Sandbox</Link>
+        </div>
+      </section>
+    );
+  }
   return <section className="roster-page saved">
-    <h1>Saved lineups</h1>
-    {!user ? <p className="note">Sign in to see the lineups saved to your account.</p> : <>
-      <p className="note">Lineups saved to {user}. Share links show the version they were made from, read only.</p>
-      {error && <p className="error" role="alert">{error}</p>}
-      {list && !list.length && <p className="note">Nothing saved yet. Build a lineup in the sandbox and save it to your account.</p>}
-      {list?.length > 0 && <ul className="saved-list">
-        {list.map(w => <li key={w.id}>
-          <div className="saved-row">
-            <b>{w.title}</b>
-            <small>Saved {rosterDay(w.updatedAt)}{w.activeShares ? `, ${w.activeShares} live ${w.activeShares === 1 ? 'link' : 'links'}` : ''}</small>
-            <button type="button" className="secondary" onClick={() => open(w.id)}>Open</button>
-            <button type="button" className="secondary" aria-expanded={openLinks === w.id} onClick={() => setOpenLinks(openLinks === w.id ? null : w.id)}>Links</button>
-            {confirm === w.id
-              ? <><button type="button" className="secondary" onClick={() => remove(w.id)}>Delete for good</button><button type="button" className="ghost" onClick={() => setConfirm(null)}>Keep</button></>
-              : <button type="button" className="ghost" onClick={() => setConfirm(w.id)}>Delete</button>}
-          </div>
-          {confirm === w.id && <p className="note">Deleting removes it from your account and stops its links. Copies on your devices stay.</p>}
-          {openLinks === w.id && <Shares id={w.id} onChange={load} />}
-        </li>)}
-      </ul>}
-    </>}
+    <h1>Saved</h1>
+    {error && <p className="error" role="alert">{error}</p>}
+    {list?.length > 0 && <ul className="saved-list">
+      {list.map(w => <li key={w.id}>
+        <div className="saved-row">
+          <b>{w.title}</b>
+          <small>{rosterDay(w.updatedAt)}{w.activeShares ? ` (${w.activeShares} ${w.activeShares === 1 ? 'link' : 'links'})` : ''}</small>
+          <button type="button" className="team-pill" onClick={() => open(w.id)}>Open</button>
+          <button type="button" className="team-pill" aria-expanded={openLinks === w.id} onClick={() => setOpenLinks(openLinks === w.id ? null : w.id)}>Links</button>
+          {confirm === w.id
+            ? <><button type="button" className="team-pill" onClick={() => remove(w.id)}>Confirm</button><button type="button" className="ghost" onClick={() => setConfirm(null)}>Cancel</button></>
+            : <button type="button" className="ghost" onClick={() => setConfirm(w.id)}>Delete</button>}
+        </div>
+        {openLinks === w.id && <Shares id={w.id} onChange={load} />}
+      </li>)}
+    </ul>}
   </section>;
 }

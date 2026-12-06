@@ -1,5 +1,7 @@
 import cards from '../../../../shared/src/data/cards.json';
 import { buyPack, createCollection, setCall, swapTracked } from '../../../../src/engine/collect/game';
+import { PARTNERS_2027 } from './partners';
+import { tagForName } from './orgs';
 import { weekBounds, weekKey, weeklyCatalog } from './weeklyBingo';
 
 // Loaded only by the development entry when ?offline=1 is explicitly requested.
@@ -15,7 +17,39 @@ export function installOfflinePreview() {
   let signedIn = true;
   const bingoCards = new Map();
   const teams = ['FNC', 'PRX', 'GEN', 'SEN', 'G2', 'DRX'];
-  const matches = [2, 5, 8].map((hours, i) => ({ matchId: 990001 + i, startsAt: now + hours * 3600, status: 'upcoming', bestOf: 3, round: 'Playoffs · Upper bracket', teams: teams.slice(i * 2, i * 2 + 2).map(tag => ({ tag, name: tag })), eventId: 2766 }));
+  const matches = [
+    { matchId: 990000, startsAt: now - 2400, status: 'live', bestOf: 3, stage: 'Upper Final', teams: [{ tag: 'SEN', name: 'Sentinels', score: 1 }, { tag: 'G2', name: 'G2 Esports', score: 1 }], eventId: 2766 },
+    ...[2, 5, 8].map((hours, i) => ({ matchId: 990001 + i, startsAt: now + hours * 3600, status: 'upcoming', bestOf: 3, stage: 'Upper Bracket', teams: teams.slice(i * 2, i * 2 + 2).map(tag => ({ tag, name: tag })), eventId: 2766 })),
+    { matchId: 990010, startsAt: now - 14400, status: 'final', bestOf: 3, stage: 'Semifinal', winner: 1, teams: [{ tag: 'PRX', name: 'Paper Rex', score: 2 }, { tag: 'FNC', name: 'Fnatic', score: 1 }], eventId: 2766 },
+    { matchId: 990011, startsAt: now - 28800, status: 'final', bestOf: 3, stage: 'Semifinal', winner: 2, teams: [{ tag: 'DRX', name: 'DRX', score: 0 }, { tag: 'GEN', name: 'Gen.G', score: 2 }], eventId: 2766 },
+  ];
+
+  // Offline roster directory derived from the repo's designed cards + 2027 VCT partners.
+  let nextTeamId = 1;
+  let nextPersonId = 1;
+  const rosterTeams = [];
+  const rosterPeople = [];
+  const rosterSources = [{ id: 'riot-gcd', name: 'Riot Global Contract Database (offline sample)', url: 'https://competitiveops.riotgames.com/en-US/VALORANT', lastSuccessAt: now - 1800, trackedSince: now - 180 * 86400 }];
+  for (const [league, entries] of Object.entries(PARTNERS_2027)) {
+    for (const [name] of entries) {
+      const id = nextTeamId++;
+      const tag = tagForName(name) ?? name.slice(0, 3).toUpperCase();
+      const orgCards = unique.filter(c => c.org === tag).slice(0, 5);
+      const roster = orgCards.map((c, idx) => {
+        const personId = nextPersonId++;
+        const member = { personId, handle: c.player, kind: 'player', role: 'PLAYER', status: 'active', contractEnd: idx === 0 ? String(new Date().getFullYear()) : String(new Date().getFullYear() + 1) };
+        rosterPeople.push({ id: personId, handle: c.player, now: { teamId: id, team: name, tag, league, kind: 'player', status: 'active', contractEnd: member.contractEnd } });
+        return member;
+      });
+      rosterTeams.push({ id, name, tag, league, players: roster.length, staff: 1, roster: [...roster, { personId: nextPersonId++, handle: `${tag}Coach`, kind: 'coach', role: 'HEAD COACH', status: 'staff', contractEnd: String(new Date().getFullYear() + 1) }] });
+    }
+  }
+  const rosterChanges = rosterPeople.slice(0, 12).map((p, i) => ({
+    id: 500 + i, type: i % 3 === 0 ? 'left' : 'joined', personId: p.id, handle: p.handle,
+    teamId: p.now.teamId, team: p.now.team, league: p.now.league, kind: 'player', role: 'PLAYER',
+    window: { after: now - (i + 2) * 86400, by: now - (i + 1) * 86400 },
+  }));
+
   sessionStorage.setItem('opval-offline-preview', '1');
   window.fetch = async (input, options = {}) => {
     const url = new URL(typeof input === 'string' ? input : input.url, location.origin);
@@ -25,6 +59,12 @@ export function installOfflinePreview() {
     const path = url.pathname;
     const reply = (data, status = 200) => Promise.resolve(new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } }));
     const user = { username: 'OfflineTester' };
+    if (path === '/api/roster/v2/teams') return reply({ generatedAt: now, sources: rosterSources, teams: rosterTeams, announced: [] });
+    if (path === '/api/roster/v2/changes') return reply({ generatedAt: now, sources: rosterSources, changes: rosterChanges });
+    if (path === '/api/roster/v2/people') {
+      const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
+      return reply({ people: q.length < 2 ? [] : rosterPeople.filter(p => p.handle.toLowerCase().includes(q)).slice(0, 12) });
+    }
     if (path === '/api/auth/me') return reply({ user: signedIn ? user : null });
     if (path === '/api/auth/logout') { signedIn = false; return reply({ ok: true }); }
     if (path.startsWith('/api/auth/')) { signedIn = true; return reply({ user }); }

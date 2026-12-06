@@ -714,10 +714,10 @@
 }
 
 /* When open, the inspector is the thing you asked for: it comes straight after the toolbar. */
-.network-hud > .network-toolbar { order: 0; }
-.network-hud > .network-inspector { order: 1; flex: none; }
-.network-hud > .network-controls { order: 2; }
-.network-hud > .network-settings { order: 3; }
+.network-hud-scroll > .network-toolbar { order: 0; }
+.network-hud-scroll > .network-inspector { order: 1; flex: none; }
+.network-hud-scroll > .network-controls { order: 2; }
+.network-hud-scroll > .network-settings { order: 3; }
 
 .network-inspector[hidden] {
   display: none;
@@ -1160,6 +1160,975 @@
     animation: none;
   }
   .network-stints summary svg {
+    transition: none;
+  }
+}
+
+/* ── Liquid Glass treatment for the Graph HUD, controls, pills, and hover card ─── */
+.network-hud {
+  overflow: visible;
+  isolation: isolate;
+  padding: 0;
+  border: 0;
+  border-radius: 24px;
+  background: none;
+  box-shadow: none;
+}
+
+.network-hud::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0) 110px),
+    color-mix(in srgb, #121624 62%, transparent);
+  -webkit-backdrop-filter: blur(22px) saturate(1.7);
+  backdrop-filter: var(--lg, blur(22px) saturate(1.7));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.1),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.11),
+    0 22px 56px -16px rgba(0, 0, 0, 0.78);
+}
+
+.network-hud-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: calc(100dvh - 104px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 12px;
+  border-radius: inherit;
+}
+
+.network-controls {
+  gap: 12px;
+}
+
+.network-search-toggle,
+.network-back,
+.network-clear {
+  min-height: 38px;
+  font-size: 11px;
+}
+
+.network-tools {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.network-tools button {
+  width: 100%;
+  height: 36px;
+  border-radius: 999px;
+}
+
+.network-timeline {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.network-timeline-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.network-timeline-track {
+  flex: none;
+  width: 100%;
+  height: 44px;
+}
+
+.network-play {
+  width: 38px;
+  height: 38px;
+}
+
+.network-timeline-label {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: 17px;
+  line-height: 1;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.network-legend {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.network-legend-btn {
+  width: 100%;
+  justify-content: flex-start;
+  min-height: 34px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.network-highlights h2 {
+  margin: 0 0 6px;
+  font-size: 10px;
+}
+
+.network-stories {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+}
+
+.network-stories > li {
+  min-width: 0;
+}
+
+.network-story {
+  height: 100%;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.network-story span {
+  font-size: 9px;
+  letter-spacing: 0.09em;
+}
+
+.network-story strong {
+  font-size: 13px;
+  line-height: 1.15;
+}
+
+.network-story small {
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+.network-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.network-counts {
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px;
+}
+
+.network-counts span {
+  gap: 5px;
+  font-size: 12px;
+}
+
+.network-counts b {
+  font-size: 18px;
+}
+
+.network-source summary {
+  min-height: 30px;
+  padding: 0 11px;
+  font-size: 11px;
+}
+
+.hp-gseg-graph {
+  flex: none;
+  padding: 3px;
+}
+
+.hp-gseg-graph .hud-tab {
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 11px;
+}
+
+.hp-gseg-graph .hud-lens {
+  top: 3px;
+  height: calc(100% - 6px);
+}
+
+.network-back,
+.network-search-toggle,
+.network-clear,
+.network-legend-btn,
+.network-chip,
+.network-source summary,
+.network-reset-layout {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0) 58%),
+    rgba(255, 255, 255, 0.045);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 4px 12px -8px rgba(0, 0, 0, 0.5);
+  transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 110ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.network-tools button,
+.network-play {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0) 58%),
+    rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 4px 12px -8px rgba(0, 0, 0, 0.55);
+  transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), border-color 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 110ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.network-tools button[aria-expanded='true'],
+.network-search-toggle[aria-expanded='true'] {
+  border-color: rgba(255, 255, 255, 0.28);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.04)),
+    rgba(255, 255, 255, 0.08);
+}
+
+.network-legend-btn.is-active {
+  border-color: color-mix(in srgb, var(--dot, white) 58%, rgba(255, 255, 255, 0.35));
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 55%),
+    color-mix(in srgb, var(--dot, var(--surface)) 24%, rgba(255, 255, 255, 0.06));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26);
+}
+
+:is(.network-back, .network-search-toggle, .network-clear, .network-legend-btn, .network-tools button, .network-play, .network-reset-layout):active {
+  transform: scale(0.96);
+}
+
+.hp-gseg-graph.hp-gseg-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 100%;
+}
+
+.hp-gseg-graph.hp-gseg-3 .hud-tab {
+  padding: 0 8px;
+}
+
+.network-story {
+  border-radius: 12px;
+  transition: background-color 150ms cubic-bezier(0.23, 1, 0.32, 1), transform 110ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.network-story:active {
+  transform: scale(0.98);
+}
+
+.network-inspector {
+  margin: 0 -14px;
+  border-block-color: rgba(255, 255, 255, 0.08);
+}
+
+.network-inspector-body {
+  border-top-color: rgba(255, 255, 255, 0.08);
+}
+
+.network-search {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.36), rgba(0, 0, 0, 0.18)), rgba(12, 15, 24, 0.72);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.5), 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.network-hover-card.is-team {
+  width: auto;
+  min-width: 156px;
+  max-width: 220px;
+  padding: 10px 14px;
+}
+
+.network-hover-avatar.player {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+  width: 44px;
+  height: 50px;
+}
+
+.network-hover-avatar.player img {
+  object-fit: contain;
+  object-position: bottom center;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.4));
+}
+
+.network-hover-card,
+.network-message {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 16px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0) 64px),
+    color-mix(in srgb, #131826 72%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.65);
+  backdrop-filter: blur(18px) saturate(1.65);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 16px 40px -12px rgba(0, 0, 0, 0.75);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .network-back:hover,
+  .network-search-toggle:hover,
+  .network-clear:hover,
+  .network-legend-btn:not(.is-active):hover,
+  .network-tools button:hover,
+  .network-play:hover,
+  .network-source summary:hover,
+  .network-reset-layout:hover {
+    border-color: rgba(255, 255, 255, 0.24);
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0) 60%),
+      rgba(255, 255, 255, 0.09);
+  }
+  .network-story:not([aria-pressed='true']):hover {
+    background: rgba(255, 255, 255, 0.07);
+  }
+}
+
+@media (max-width: 720px) {
+  .network-hud-scroll {
+    max-height: 46dvh;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .network-hud::before,
+  .network-hover-card,
+  .network-message,
+  .network-career-strip,
+  .network-flow-key {
+    background: #131826;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* ── Directed Transfer Ring stage ─────────────────────────────────────────────── */
+.network-ring-wrap {
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.network-ring-wrap:active {
+  cursor: grabbing;
+}
+
+.network-ring-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ring-league-label {
+  font: 700 10.5px var(--font-mono);
+  letter-spacing: 0.16em;
+  opacity: 0.78;
+}
+
+.ring-arc-path {
+  transition: stroke-opacity 160ms cubic-bezier(0.23, 1, 0.32, 1), stroke-width 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  pointer-events: none;
+}
+
+.ring-arc-hit {
+  cursor: pointer;
+}
+
+.ring-node {
+  cursor: pointer;
+  outline: none;
+  transition: opacity 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.ring-node:focus-visible > circle:last-of-type {
+  stroke: var(--ink);
+  stroke-width: 3;
+}
+
+.ring-node-label {
+  fill: var(--muted);
+  font-family: var(--font-body);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  pointer-events: none;
+  transition: fill 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.ring-node-label.is-strong {
+  fill: var(--ink);
+  font-weight: 700;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ring-node:hover .ring-node-label {
+    fill: var(--ink);
+  }
+}
+
+/* ── Bottom-left directional flow legend ──────────────────────────────────────── */
+.network-flow-key {
+  position: absolute;
+  left: var(--network-left);
+  bottom: var(--network-bottom);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 7px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  background: color-mix(in srgb, #121624 72%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.5);
+  backdrop-filter: blur(14px) saturate(1.5);
+  color: var(--muted);
+  font: 600 11px var(--font-mono);
+  letter-spacing: 0.04em;
+  pointer-events: none;
+}
+
+.network-flow-key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.network-flow-key i {
+  width: 11px;
+  height: 3px;
+  border-radius: 2px;
+  display: inline-block;
+}
+
+.network-flow-key-hint {
+  padding-left: 10px;
+  border-left: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--faint);
+}
+
+/* ── Floating Player Career Strip (when a player is focused) ─────────────────── */
+.network-career-strip {
+  position: absolute;
+  left: var(--network-left);
+  bottom: var(--network-bottom);
+  z-index: 3;
+  max-width: min(560px, calc(100vw - 364px));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 18px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0) 64px),
+    color-mix(in srgb, #131826 78%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.65);
+  backdrop-filter: blur(18px) saturate(1.65);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 16px 40px -12px rgba(0, 0, 0, 0.78);
+}
+
+.network-career-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.network-career-title {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.network-career-title strong {
+  color: var(--ink);
+  font: 700 15px / 1.1 var(--font-body);
+}
+
+.network-career-title small {
+  color: var(--muted);
+  font: 600 11px var(--font-mono);
+}
+
+.network-career-close {
+  margin-left: auto;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 140ms cubic-bezier(0.23, 1, 0.32, 1), transform 110ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.network-career-close:active {
+  transform: scale(0.95);
+}
+
+.network-career-chain {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.network-career-chain li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.network-career-arrow {
+  color: var(--faint);
+  flex: none;
+}
+
+.network-career-node {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 10px 0 6px;
+  border: 1px solid color-mix(in srgb, var(--dot, #90baff) 42%, rgba(255, 255, 255, 0.14));
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--ink);
+  font: 700 12px var(--font-mono);
+  cursor: pointer;
+  transition: border-color 140ms cubic-bezier(0.23, 1, 0.32, 1), transform 110ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.network-career-node.is-latest {
+  border-color: rgba(56, 217, 169, 0.65);
+  background: rgba(56, 217, 169, 0.12);
+}
+
+.network-career-node:active {
+  transform: scale(0.97);
+}
+
+.network-career-step {
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 10px;
+  color: var(--ink);
+}
+
+.network-career-node small {
+  color: var(--muted);
+  font-weight: 500;
+  font-size: 10.5px;
+}
+
+/* ── HUD Mode Row (Ring / Matrix + Camera tools) ─────────────────────────────── */
+.network-mode-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.network-mode-seg {
+  flex: 1;
+  min-width: 0;
+}
+
+.network-mode-row .network-tools {
+  display: flex;
+  flex: none;
+  gap: 5px;
+}
+
+.network-mode-row .network-tools button {
+  width: 34px;
+  height: 34px;
+}
+
+/* ── Hover card enhancements (Team flow + Transfer pipeline) ─────────────────── */
+.network-hover-flow {
+  display: flex;
+  gap: 10px;
+  margin-top: 4px;
+  font: 700 11px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.network-hover-flow .is-in { color: #38d9a9; }
+.network-hover-flow .is-out { color: #ff4655; }
+
+.network-hover-edge {
+  width: 244px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 12px 14px;
+}
+
+.network-hover-edge-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  font: 700 13px var(--font-mono);
+}
+
+.network-hover-edge-count {
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--ink);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.network-hover-cross {
+  color: var(--gold);
+  font: 700 10px var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-top: -4px;
+}
+
+.network-hover-players {
+  list-style: none;
+  margin: 0;
+  padding: 6px 0 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.network-hover-players li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.network-hover-players small {
+  color: var(--muted);
+  font: 600 11px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.network-hover-players small.is-live {
+  color: #38d9a9;
+}
+
+.network-hover-more {
+  color: var(--muted) !important;
+  font-size: 11px !important;
+}
+
+/* ── Inspector Team Transfer Tabs & Direction Pills ──────────────────────────── */
+.network-profile-aliases {
+  margin-top: 4px !important;
+  color: var(--faint) !important;
+  font-size: 11px !important;
+}
+
+.network-profile-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.network-inspector-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.network-inspector-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font: 700 11px var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: color 140ms cubic-bezier(0.23, 1, 0.32, 1), border-color 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.network-inspector-tabs button.is-active {
+  color: var(--ink);
+  border-bottom-color: var(--accent);
+}
+
+.network-inspector-tabs b {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.72;
+}
+
+.network-list-title h3.is-in { color: #38d9a9; }
+.network-list-title h3.is-out { color: #ff4655; }
+
+.network-dir-pill {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font: 700 11px var(--font-mono);
+  white-space: nowrap;
+  flex: none;
+}
+
+.network-dir-pill.is-in {
+  background: rgba(56, 217, 169, 0.14);
+  color: #38d9a9;
+}
+
+.network-dir-pill.is-out {
+  background: rgba(255, 70, 85, 0.14);
+  color: #ff6b78;
+}
+
+/* ── Origin -> Destination Transfer Matrix View ──────────────────────────────── */
+.network-matrix-wrap {
+  padding: 72px 348px 24px 24px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.network-matrix-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  height: 100%;
+  min-height: 0;
+}
+
+.network-matrix-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.network-matrix-head h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 4px;
+  font: 700 22px / 1 var(--font-display);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.network-matrix-head p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.network-matrix-readout {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  max-width: 360px;
+}
+
+.network-matrix-readout-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 700 12px var(--font-mono);
+  color: var(--ink);
+}
+
+.network-matrix-readout-title span {
+  margin-left: auto;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.network-matrix-readout-players {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.network-matrix-readout-players button {
+  padding: 3px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink);
+  font: 600 11.5px var(--font-body);
+  cursor: pointer;
+}
+
+.network-matrix-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  background: rgba(16, 20, 32, 0.65);
+  padding: 12px;
+}
+
+.network-matrix-table {
+  border-collapse: separate;
+  border-spacing: 3px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.network-matrix-table th {
+  padding: 4px 5px;
+  color: var(--muted);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.network-matrix-table th button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+
+.network-matrix-table th.is-focus button,
+.network-matrix-table tr.is-focus th.is-row-head button {
+  color: var(--ink);
+  background: rgba(255, 70, 85, 0.18);
+}
+
+.network-matrix-table th.is-corner {
+  text-align: right;
+  font-size: 10px;
+  color: var(--faint);
+}
+
+.network-matrix-table th.is-row-head {
+  text-align: right;
+  position: sticky;
+  left: 0;
+  background: #101420;
+  z-index: 1;
+}
+
+.network-matrix-table td {
+  width: 30px;
+  min-width: 30px;
+  height: 28px;
+  text-align: center;
+  border-radius: 5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.network-matrix-table td.is-empty {
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.network-matrix-table td.is-diag {
+  color: rgba(255, 255, 255, 0.16);
+}
+
+.network-matrix-table td.is-hit {
+  background: color-mix(in srgb, var(--cell-color, #73dac4) calc(var(--cell-alpha, 0.5) * 82%), #0d0f17);
+  color: #0d0f17;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1), outline-color 120ms;
+}
+
+.network-matrix-table td.is-selected {
+  outline: 2px solid var(--ink);
+}
+
+.network-matrix-empty {
+  margin: auto;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .network-matrix-table td.is-hit:hover {
+    transform: scale(1.12);
+    outline: 1.5px solid var(--ink);
+  }
+  .network-career-node:hover {
+    border-color: var(--ink);
+  }
+  .network-career-close:hover {
+    color: var(--ink);
+    border-color: rgba(255, 255, 255, 0.28);
+  }
+}
+
+@media (max-width: 720px) {
+  .network-flow-key {
+    display: none;
+  }
+  .network-career-strip {
+    left: var(--network-left);
+    right: var(--network-right);
+    top: 64px;
+    bottom: auto;
+    max-width: none;
+  }
+  .network-matrix-wrap {
+    padding: 64px 10px 48dvh 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ring-arc-path,
+  .ring-node,
+  .ring-node-label,
+  .network-matrix-table td.is-hit {
     transition: none;
   }
 }

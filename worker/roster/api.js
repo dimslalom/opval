@@ -106,24 +106,66 @@ export async function handleRosterV2(db, url) {
 
   if (path === '/api/roster/v2/teams') {
     // Every team with an open tenure is listed, but only people confirmed in the last 30 days of reads
-    // are counted: a coach last seen before a long run of players-only reads is not known to be there now.
-    const teams = (await db.prepare(`WITH latest AS (SELECT source_id,
+    // are counted and shown in the current roster preview: a coach last seen before a long run of
+    // players-only reads is not known to be there now.
+    const rows = (await db.prepare(`WITH latest AS (SELECT source_id,
         MAX(observed_at) AS anyRead, MAX(CASE WHEN covers IS NULL THEN observed_at END) AS fullRead
         FROM roster_reads GROUP BY source_id)
       SELECT t.id,t.name,t.tag,t.league,
-        SUM(m.kind='player' AND m.last_seen_at >= l.anyRead) AS players,
-        SUM(m.kind<>'player' AND m.last_seen_at >= l.fullRead AND m.last_seen_at >= l.anyRead - 30 * 86400) AS staff
+        m.person_id AS personId,p.handle,m.kind,m.role,m.status,m.contract_end AS contractEnd,
+        (m.kind='player' AND m.last_seen_at >= l.anyRead) AS currentPlayer,
+        (m.kind<>'player' AND m.last_seen_at >= l.fullRead AND m.last_seen_at >= l.anyRead - 30 * 86400) AS currentStaff
       FROM roster_teams t JOIN roster_memberships m ON m.team_id=t.id AND m.end_before IS NULL
+      JOIN roster_people p ON p.id=m.person_id
       JOIN latest l ON l.source_id=m.source_id
-      GROUP BY t.id ORDER BY t.league,t.name`).all()).results;
-    // Manual entries take priority over Riot's data in the counts.
-    for (const a of await pendingAnnouncements(db)) {
-      const t = teams.find(x => x.id === a.teamId);
+      ORDER BY t.league,t.name,
+        CASE m.kind WHEN 'player' THEN 0 WHEN 'coach' THEN 1 ELSE 2 END,
+        CASE WHEN lower(COALESCE(m.status,'')) IN ('active','staff') THEN 0 ELSE 1 END,
+        m.start_before,p.handle`).all()).results;
+    const byTeam = new Map();
+    for (const r of rows) {
+      let t = byTeam.get(r.id);
+      if (!t) {
+        t = { id: r.id, name: r.name, tag: r.tag, league: r.league, players: 0, staff: 0, roster: [] };
+        byTeam.set(r.id, t);
+      }
+      if (r.currentPlayer) t.players++;
+      if (r.currentStaff) t.staff++;
+      if (r.currentPlayer || r.currentStaff) {
+        t.roster.push({
+          personId: r.personId, handle: r.handle, kind: r.kind, role: r.role, status: r.status, contractEnd: r.contractEnd,
+        });
+      }
+    }
+    const pending = await pendingAnnouncements(db);
+    const missingIds = [...new Set(pending.filter(a => a.move === 'join' && !byTeam.has(a.teamId)).map(a => a.teamId))];
+    if (missingIds.length) {
+      const extra = (await db.prepare(`SELECT id,name,tag,league FROM roster_teams WHERE id IN (SELECT value FROM json_each(?))`)
+        .bind(JSON.stringify(missingIds)).all()).results;
+      for (const r of extra) {
+        byTeam.set(r.id, { id: r.id, name: r.name, tag: r.tag, league: r.league, players: 0, staff: 0, roster: [] });
+      }
+    }
+    const announced = [];
+    // Manual entries take priority over Riot's data in the counts and roster preview.
+    for (const a of pending) {
+      const t = byTeam.get(a.teamId);
       if (!t) continue;
       const field = a.kind === 'player' ? 'players' : 'staff';
       t[field] = Math.max(0, t[field] + (a.move === 'join' ? 1 : -1));
+      if (a.move === 'leave') {
+        const idx = t.roster.findIndex(m => m.kind === a.kind && m.handle.toLowerCase() === a.handle.toLowerCase());
+        if (idx >= 0) t.roster[idx] = { ...t.roster[idx], leaving: { basis: a.basis, announcedOn: a.announcedOn, sourceUrl: a.sourceUrl } };
+      } else {
+        t.roster.push({
+          id: `manual-${a.id}`, handle: a.handle, kind: a.kind, role: a.kind, status: 'active', contractEnd: null,
+          manual: { basis: a.basis, move: a.move, announcedOn: a.announcedOn, sourceUrl: a.sourceUrl },
+        });
+      }
+      announced.push({ ...a, team: t.name, tag: t.tag, league: t.league });
     }
-    return reply({ generatedAt: now(), sources: await sources(db), teams });
+    const teams = [...byTeam.values()].sort((a, b) => a.league.localeCompare(b.league) || a.name.localeCompare(b.name));
+    return reply({ generatedAt: now(), sources: await sources(db), teams, announced });
   }
 
   if (path === '/api/roster/v2/graph') {

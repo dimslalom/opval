@@ -75,3 +75,64 @@ test('players endpoint lists who the feed has seen, with handle and team', async
   assert.ok(body.players.every(p => Number.isInteger(p.vlrId) && p.handle));
   assert.ok(!JSON.stringify(body).includes('real_name'));
 });
+
+test('compare/teams aggregates H2H, map pools, and per-player stats', async () => {
+  const e = env();
+  const m1 = {
+    matchId: 21, eventId: 2766, bestOf: 3, status: 'final', roundId: '2766:d1', contentHash: 'c1',
+    startsAt: 1770000000, stage: 'Playoffs',
+    teams: [{ name: 'Paper Rex', tag: 'PRX', score: 2 }, { name: 'Rex Regum Qeon', tag: 'RRQ', score: 1 }],
+    maps: [
+      { gameId: 201, mapNo: 1, map: 'Lotus', score: [13, 9], players: roster() },
+      { gameId: 202, mapNo: 2, map: 'Haven', score: [8, 13], players: roster() },
+      { gameId: 203, mapNo: 3, map: 'Split', score: [13, 10], players: roster() },
+    ],
+  };
+  await call(e, 'POST', '/internal/ingest', envelope({ matches: [m1] }));
+
+  const bad = await call(e, 'GET', '/api/feed/compare/teams?a=Paper+Rex');
+  assert.equal(bad.status, 400);
+
+  const res = await call(e, 'GET', '/api/feed/compare/teams?a=Paper+Rex&atag=PRX&b=Rex+Regum+Qeon&btag=RRQ');
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.h2h.aWins, 1);
+  assert.equal(body.h2h.bWins, 0);
+  assert.equal(body.h2h.matches.length, 1);
+  assert.equal(body.h2h.matches[0].maps.length, 3);
+  assert.equal(body.a.record.wins, 1);
+  assert.equal(body.a.record.mapWins, 2);
+  assert.equal(body.b.record.losses, 1);
+  assert.equal(body.a.maps.length, 3);
+  assert.equal(body.a.players.p1.maps, 3);
+  assert.equal(body.a.players.p1.acs, 200);
+  assert.equal(body.b.players.p6.maps, 3);
+});
+
+test('compare/players aggregates stats, top agents, and H2H maps', async () => {
+  const e = env();
+  const m1 = {
+    matchId: 31, eventId: 2766, bestOf: 3, status: 'final', roundId: '2766:d2', contentHash: 'c2',
+    startsAt: 1770001000,
+    teams: [{ name: 'Paper Rex', tag: 'PRX', score: 2 }, { name: 'Rex Regum Qeon', tag: 'RRQ', score: 0 }],
+    maps: [
+      { gameId: 301, mapNo: 1, map: 'Lotus', score: [13, 7], players: roster() },
+      { gameId: 302, mapNo: 2, map: 'Haven', score: [13, 11], players: roster() },
+    ],
+  };
+  await call(e, 'POST', '/internal/ingest', envelope({ matches: [m1] }));
+
+  const res = await call(e, 'GET', '/api/feed/compare/players?a=p1&b=p6');
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.a.found, true);
+  assert.equal(body.a.maps, 2);
+  assert.equal(body.a.wins, 1);
+  assert.equal(body.a.agents[0].agent, 'omen');
+  assert.equal(body.b.found, true);
+  assert.equal(body.b.losses, 1);
+  assert.equal(body.h2h.againstMaps, 2);
+  assert.equal(body.h2h.aWinsAgainst, 2);
+  assert.equal(body.h2h.bWinsAgainst, 0);
+  assert.equal(body.h2h.togetherMaps, 0);
+});

@@ -13,13 +13,13 @@ function ago(s, now) {
 const STALE = 2 * 86400;
 
 export default function RosterSource({ sources, now }) {
-  if (!sources?.length) return <p className="roster-source">No roster source is active.</p>;
+  if (!sources?.length) return null;
   return sources.map(s => {
     const stale = !s.lastSuccessAt || now - s.lastSuccessAt > STALE;
     return <p key={s.id} className="roster-source" data-stale={stale}>
-      From the <a href={s.url} target="_blank" rel="noreferrer">{s.name}</a>
-      {s.lastSuccessAt ? <>, last read {day(s.lastSuccessAt)} <span className="roster-source-age">({ago(s.lastSuccessAt, now)})</span></> : ', not read yet'}.
-      {stale && s.lastError && <span className="roster-source-error"> The last read failed.</span>}
+      <a href={s.url} target="_blank" rel="noreferrer">{s.name}</a>
+      {s.lastSuccessAt ? <> — {day(s.lastSuccessAt)} <span className="roster-source-age">({ago(s.lastSuccessAt, now)})</span></> : ' — pending'}
+      {stale && s.lastError && <span className="roster-source-error"> (last sync failed)</span>}
     </p>;
   });
 }

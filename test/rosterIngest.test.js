@@ -317,10 +317,29 @@ test('an announced move shows until Riot data agrees, then stops showing', async
   }
   const shown = async () => (await get(db, `/api/roster/v2/teams/${a1}`)).announced.map(a => `${a.basis} ${a.move} ${a.handle}`);
   assert.deepEqual(await shown(), ['reported join Delta', 'announced leave alpha']); // bravo is already listed: nothing to announce
-  // The directory counts manual entries first: alpha out, Delta in.
-  assert.equal((await get(db, '/api/roster/v2/teams')).teams.find(t => t.id === a1).players, 2);
+  // The directory counts manual entries first: alpha out, Delta in, and exposes roster previews + announced list.
+  const directory = await get(db, '/api/roster/v2/teams');
+  const a1Team = directory.teams.find(t => t.id === a1);
+  assert.equal(a1Team.players, 2);
+  assert.equal(a1Team.roster.find(m => m.handle === 'alpha')?.leaving?.basis, 'announced');
+  assert.equal(a1Team.roster.find(m => m.handle === 'Delta')?.manual?.basis, 'reported');
+  assert.deepEqual(directory.announced.map(a => `${a.team}:${a.move}:${a.handle}`), ['Team A1:join:Delta', 'Team A1:leave:alpha']);
   await run(db, [...base().filter(r => r.player !== 'alpha'), row('delta', 'A1')], 'r2', 200);
   assert.deepEqual(await shown(), []); // Riot now lists delta and no longer lists alpha
+});
+
+test('a team with no open Riot memberships still appears when it has announced joins', async () => {
+  const db = d1();
+  await run(db, base(), 'r1', 100);
+  await db.prepare("INSERT INTO roster_teams(name,tag,league,origin_key) VALUES('Crazy Raccoon','CR','PACIFIC','manual:PACIFIC|CRAZY RACCOON')").run();
+  const cr = (await db.prepare("SELECT id FROM roster_teams WHERE tag='CR'").first()).id;
+  await db.prepare("INSERT INTO roster_announcements(team_id,handle,move,basis,announced_on,source_url,added_at) VALUES(?,'Meiy','join','announced','2026-12-06','https://x.com/example',1)").bind(cr).run();
+  const directory = await get(db, '/api/roster/v2/teams');
+  const crTeam = directory.teams.find(t => t.id === cr);
+  assert.equal(crTeam?.name, 'Crazy Raccoon');
+  assert.equal(crTeam?.players, 1);
+  assert.deepEqual(crTeam?.roster.map(m => [m.handle, m.manual?.basis]), [['Meiy', 'announced']]);
+  assert.ok(directory.announced.some(a => a.teamId === cr && a.handle === 'Meiy'));
 });
 
 test('person search finds handles by prefix first and says where each is listed now', async () => {

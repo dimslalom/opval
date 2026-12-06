@@ -198,6 +198,321 @@ async function getRound(env, roundId) {
   return reply({ roundId, matches }, 200, PUBLIC_CACHE);
 }
 
+const looseTeam = s => String(s ?? '').toLowerCase().normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .replace(/\b(esports?|gaming|team|club|valorant|visa)\b/g, '')
+  .replace(/[^a-z0-9]/g, '');
+
+const TEAM_TAG_ALIASES = {
+  geng: ['gen', 'geng'], gen: ['gen', 'geng'],
+  kru: ['kru', 'krü'], 'krü': ['kru', 'krü'],
+  gx: ['gx', 'giantx'], giantx: ['gx', 'giantx'],
+  nv: ['nv', 'envy'], envy: ['nv', 'envy'],
+  vl: ['vl', 'varrel'], varrel: ['vl', 'varrel'],
+};
+
+function teamMatcher(name, tag) {
+  const nameKey = looseTeam(name);
+  const tagLower = String(tag ?? '').trim().toLowerCase();
+  const tagSet = new Set(tagLower ? (TEAM_TAG_ALIASES[tagLower] ?? [tagLower]) : []);
+  if (nameKey && TEAM_TAG_ALIASES[nameKey]) {
+    for (const a of TEAM_TAG_ALIASES[nameKey]) tagSet.add(a);
+  }
+  return (mName, mTag) => {
+    const k = looseTeam(mName);
+    if (nameKey && k && (k === nameKey || (nameKey.length >= 4 && (k.includes(nameKey) || nameKey.includes(k))))) return true;
+    const t = String(mTag ?? '').trim().toLowerCase();
+    if (t && tagSet.has(t)) return true;
+    return false;
+  };
+}
+
+const roundNum = (v, digits = 2) => (Number.isFinite(v) ? Number(v.toFixed(digits)) : null);
+const matchWinner = m => (m.winner === 1 || m.winner === 2
+  ? m.winner
+  : m.score1 != null && m.score2 != null && m.score1 !== m.score2
+    ? (m.score1 > m.score2 ? 1 : 2)
+    : null);
+
+function summarizePlayers(rows) {
+  const byHandle = new Map();
+  for (const r of rows) {
+    const key = String(r.handle ?? '').trim().toLowerCase();
+    if (!key) continue;
+    let p = byHandle.get(key);
+    if (!p) {
+      p = {
+        handle: r.handle, maps: 0, r2Sum: 0, r2N: 0, acsSum: 0, acsN: 0,
+        k: 0, d: 0, a: 0, kastSum: 0, kastN: 0, adrSum: 0, adrN: 0, hsSum: 0, hsN: 0,
+        fk: 0, fd: 0, clutches: 0, multiKills: 0, agents: new Map(),
+      };
+      byHandle.set(key, p);
+    }
+    p.maps += 1;
+    if (r.r2 != null) { p.r2Sum += r.r2; p.r2N += 1; }
+    if (r.acs != null) { p.acsSum += r.acs; p.acsN += 1; }
+    p.k += r.k ?? 0;
+    p.d += r.d ?? 0;
+    p.a += r.a ?? 0;
+    if (r.kast != null) { p.kastSum += r.kast; p.kastN += 1; }
+    if (r.adr != null) { p.adrSum += r.adr; p.adrN += 1; }
+    if (r.hs != null) { p.hsSum += r.hs; p.hsN += 1; }
+    p.fk += r.fk ?? 0;
+    p.fd += r.fd ?? 0;
+    p.clutches += (r.cl1 ?? 0) + (r.cl2 ?? 0) + (r.cl3 ?? 0) + (r.cl4 ?? 0) + (r.cl5 ?? 0);
+    p.multiKills += (r.mk2 ?? 0) + (r.mk3 ?? 0) + (r.mk4 ?? 0) + (r.mk5 ?? 0);
+    if (r.agent) p.agents.set(r.agent, (p.agents.get(r.agent) ?? 0) + 1);
+  }
+  const out = {};
+  for (const [key, p] of byHandle) {
+    const topAgents = [...p.agents.entries()].sort((x, y) => y[1] - x[1]).slice(0, 3).map(([agent, maps]) => ({ agent, maps }));
+    out[key] = {
+      handle: p.handle,
+      maps: p.maps,
+      r2: p.r2N ? roundNum(p.r2Sum / p.r2N, 2) : null,
+      acs: p.acsN ? Math.round(p.acsSum / p.acsN) : null,
+      kd: p.d > 0 ? roundNum(p.k / p.d, 2) : roundNum(p.k, 2),
+      kast: p.kastN ? Math.round(p.kastSum / p.kastN) : null,
+      adr: p.adrN ? Math.round(p.adrSum / p.adrN) : null,
+      hs: p.hsN ? Math.round(p.hsSum / p.hsN) : null,
+      fkPerMap: p.maps ? roundNum(p.fk / p.maps, 2) : 0,
+      fdPerMap: p.maps ? roundNum(p.fd / p.maps, 2) : 0,
+      clutches: p.clutches,
+      multiKills: p.multiKills,
+      topAgents,
+    };
+  }
+  return out;
+}
+
+async function getCompareTeams(env, url) {
+  const aName = (url.searchParams.get('a') ?? '').trim();
+  const bName = (url.searchParams.get('b') ?? '').trim();
+  const aTag = (url.searchParams.get('atag') ?? '').trim();
+  const bTag = (url.searchParams.get('btag') ?? '').trim();
+  if ((!aName && !aTag) || (!bName && !bTag)) return reply({ error: 'a and b required' }, 400);
+
+  const matchA = teamMatcher(aName, aTag);
+  const matchB = teamMatcher(bName, bTag);
+
+  const { results: allFinal } = await env.DB
+    .prepare(`SELECT match_id, event_id, stage, series, best_of, starts_at, team1_name, team2_name,
+      team1_tag, team2_tag, score1, score2, winner, forfeit
+      FROM feed_matches WHERE status = 'final' ORDER BY starts_at DESC, match_id DESC LIMIT 600`)
+    .all();
+
+  const aMatches = [];
+  const bMatches = [];
+  const h2hMatches = [];
+  const relevantIds = new Set();
+
+  for (const m of allFinal) {
+    const t1A = matchA(m.team1_name, m.team1_tag);
+    const t2A = matchA(m.team2_name, m.team2_tag);
+    const t1B = matchB(m.team1_name, m.team1_tag);
+    const t2B = matchB(m.team2_name, m.team2_tag);
+    const sideA = t1A ? 1 : t2A ? 2 : 0;
+    const sideB = t1B ? 1 : t2B ? 2 : 0;
+    if (sideA) { aMatches.push({ m, side: sideA }); relevantIds.add(m.match_id); }
+    if (sideB) { bMatches.push({ m, side: sideB }); relevantIds.add(m.match_id); }
+    if (sideA && sideB && sideA !== sideB) h2hMatches.push({ m, sideA, sideB });
+  }
+
+  let mapRows = [];
+  let playerRows = [];
+  if (relevantIds.size > 0) {
+    const idsJson = JSON.stringify([...relevantIds]);
+    const [mapsRes, playersRes] = await Promise.all([
+      env.DB.prepare(`SELECT game_id, match_id, map_no, map_name, picked_by, score1, score2, t1_atk, t1_def, t2_atk, t2_def
+        FROM feed_maps WHERE match_id IN (SELECT value FROM json_each(?1)) ORDER BY match_id, map_no`).bind(idsJson).all(),
+      env.DB.prepare(`SELECT pm.match_id, pm.side, pm.agent, pm.r2, pm.acs, pm.k, pm.d, pm.a, pm.kast, pm.adr, pm.hs,
+        pm.fk, pm.fd, pm.mk2, pm.mk3, pm.mk4, pm.mk5, pm.cl1, pm.cl2, pm.cl3, pm.cl4, pm.cl5, p.handle
+        FROM feed_player_maps pm LEFT JOIN feed_players p ON p.vlr_id = pm.vlr_id
+        WHERE pm.match_id IN (SELECT value FROM json_each(?1))`).bind(idsJson).all(),
+    ]);
+    mapRows = mapsRes.results;
+    playerRows = playersRes.results;
+  }
+
+  const mapsByMatch = new Map();
+  for (const r of mapRows) {
+    const list = mapsByMatch.get(r.match_id) ?? [];
+    list.push(r);
+    mapsByMatch.set(r.match_id, list);
+  }
+  const playersByMatchSide = new Map();
+  for (const r of playerRows) {
+    const key = `${r.match_id}:${r.side}`;
+    const list = playersByMatchSide.get(key) ?? [];
+    list.push(r);
+    playersByMatchSide.set(key, list);
+  }
+
+  const buildSide = entries => {
+    let wins = 0; let losses = 0; let mapWins = 0; let mapLosses = 0;
+    const recent = [];
+    const byMap = new Map();
+    const pRows = [];
+    for (const { m, side } of entries) {
+      const w = matchWinner(m);
+      const won = w === side;
+      if (w === 1 || w === 2) {
+        if (won) wins += 1; else losses += 1;
+        if (recent.length < 5) recent.push(won ? 'W' : 'L');
+      }
+      const sFor = side === 1 ? m.score1 : m.score2;
+      const sAgainst = side === 1 ? m.score2 : m.score1;
+      if (Number.isFinite(sFor) && Number.isFinite(sAgainst)) {
+        mapWins += sFor;
+        mapLosses += sAgainst;
+      }
+      for (const mp of mapsByMatch.get(m.match_id) ?? []) {
+        const msFor = side === 1 ? mp.score1 : mp.score2;
+        const msAgainst = side === 1 ? mp.score2 : mp.score1;
+        const rec = byMap.get(mp.map_name) ?? { map: mp.map_name, played: 0, wins: 0, losses: 0, roundsFor: 0, roundsAgainst: 0, atk: 0, def: 0 };
+        rec.played += 1;
+        if (msFor > msAgainst) rec.wins += 1; else if (msAgainst > msFor) rec.losses += 1;
+        rec.roundsFor += msFor ?? 0;
+        rec.roundsAgainst += msAgainst ?? 0;
+        rec.atk += (side === 1 ? mp.t1_atk : mp.t2_atk) ?? 0;
+        rec.def += (side === 1 ? mp.t1_def : mp.t2_def) ?? 0;
+        byMap.set(mp.map_name, rec);
+      }
+      const sideRows = playersByMatchSide.get(`${m.match_id}:${side}`);
+      if (sideRows) pRows.push(...sideRows);
+    }
+    const maps = [...byMap.values()].sort((x, y) => y.played - x.played || y.wins - x.wins || x.map.localeCompare(y.map));
+    return {
+      record: { wins, losses, mapWins, mapLosses, matches: entries.length },
+      recent,
+      maps,
+      players: summarizePlayers(pRows),
+    };
+  };
+
+  let aWins = 0; let bWins = 0;
+  const series = h2hMatches.map(({ m, sideA, sideB }) => {
+    const scoreA = sideA === 1 ? m.score1 : m.score2;
+    const scoreB = sideB === 1 ? m.score1 : m.score2;
+    const w = matchWinner(m);
+    const winner = w === sideA ? 'a' : w === sideB ? 'b' : null;
+    if (winner === 'a') aWins += 1;
+    if (winner === 'b') bWins += 1;
+    const maps = (mapsByMatch.get(m.match_id) ?? []).map(mp => ({
+      map: mp.map_name,
+      scoreA: sideA === 1 ? mp.score1 : mp.score2,
+      scoreB: sideB === 1 ? mp.score1 : mp.score2,
+    }));
+    return {
+      matchId: m.match_id, eventId: m.event_id, stage: m.stage, series: m.series,
+      startsAt: m.starts_at, scoreA, scoreB, winner, maps,
+    };
+  });
+
+  return reply({
+    h2h: { aWins, bWins, matches: series },
+    a: buildSide(aMatches),
+    b: buildSide(bMatches),
+  }, 200, PUBLIC_CACHE);
+}
+
+async function getComparePlayers(env, url) {
+  const aHandle = (url.searchParams.get('a') ?? '').trim();
+  const bHandle = (url.searchParams.get('b') ?? '').trim();
+  if (!aHandle || !bHandle) return reply({ error: 'a and b required' }, 400);
+
+  const aLower = aHandle.toLowerCase();
+  const bLower = bHandle.toLowerCase();
+
+  const { results: pMeta } = await env.DB
+    .prepare('SELECT vlr_id, handle, country, team_tag FROM feed_players WHERE lower(handle) IN (?1, ?2)')
+    .bind(aLower, bLower).all();
+
+  const aIds = pMeta.filter(p => p.handle.toLowerCase() === aLower).map(p => p.vlr_id);
+  const bIds = pMeta.filter(p => p.handle.toLowerCase() === bLower).map(p => p.vlr_id);
+  const allIds = [...new Set([...aIds, ...bIds])];
+
+  let rows = [];
+  if (allIds.length > 0) {
+    rows = (await env.DB.prepare(`SELECT pm.*, p.handle, m.winner, m.score1 AS m_score1, m.score2 AS m_score2,
+      m.event_id, m.starts_at, mp.score1, mp.score2, mp.map_name
+      FROM feed_player_maps pm
+      JOIN feed_players p ON p.vlr_id = pm.vlr_id
+      JOIN feed_matches m ON m.match_id = pm.match_id AND m.status = 'final'
+      LEFT JOIN feed_maps mp ON mp.game_id = pm.game_id
+      WHERE pm.vlr_id IN (SELECT value FROM json_each(?1))
+      ORDER BY m.starts_at DESC, pm.game_id DESC LIMIT 600`)
+      .bind(JSON.stringify(allIds)).all()).results;
+  }
+
+  const buildPlayer = (handle, lower, metaList) => {
+    const mine = rows.filter(r => r.handle.toLowerCase() === lower);
+    if (mine.length === 0) {
+      const m = metaList[0];
+      return { found: false, handle: m?.handle ?? handle, country: m?.country ?? null, teamTag: m?.team_tag ?? null, maps: 0, matches: 0, wins: 0, losses: 0, agents: [] };
+    }
+    const summary = summarizePlayers(mine)[lower];
+    const matchOutcomes = new Map();
+    const agentMap = new Map();
+    for (const r of mine) {
+      const w = matchWinner({ winner: r.winner, score1: r.m_score1, score2: r.m_score2 });
+      if (!matchOutcomes.has(r.match_id) && (w === 1 || w === 2)) {
+        matchOutcomes.set(r.match_id, w === r.side);
+      }
+      if (r.agent) {
+        const a = agentMap.get(r.agent) ?? { agent: r.agent, maps: 0, wins: 0, r2Sum: 0, r2N: 0 };
+        a.maps += 1;
+        const mapWon = r.score1 != null && r.score2 != null ? (r.side === 1 ? r.score1 > r.score2 : r.score2 > r.score1) : false;
+        if (mapWon) a.wins += 1;
+        if (r.r2 != null) { a.r2Sum += r.r2; a.r2N += 1; }
+        agentMap.set(r.agent, a);
+      }
+    }
+    let wins = 0; let losses = 0;
+    for (const w of matchOutcomes.values()) { if (w) wins += 1; else losses += 1; }
+    const agents = [...agentMap.values()]
+      .sort((x, y) => y.maps - x.maps || (y.r2N ? y.r2Sum / y.r2N : 0) - (x.r2N ? x.r2Sum / x.r2N : 0))
+      .slice(0, 4)
+      .map(a => ({ agent: a.agent, maps: a.maps, winRate: Math.round((a.wins / a.maps) * 100), r2: a.r2N ? roundNum(a.r2Sum / a.r2N, 2) : null }));
+    const m = metaList[0];
+    return {
+      found: true,
+      handle: m?.handle ?? summary.handle,
+      country: m?.country ?? null,
+      teamTag: m?.team_tag ?? mine[0]?.team_tag ?? null,
+      matches: matchOutcomes.size,
+      wins,
+      losses,
+      ...summary,
+      agents,
+    };
+  };
+
+  // Maps where both players appeared (together or against each other).
+  const aByGame = new Map(rows.filter(r => r.handle.toLowerCase() === aLower).map(r => [r.game_id, r]));
+  let togetherMaps = 0; let againstMaps = 0; let aWinsAgainst = 0; let bWinsAgainst = 0;
+  for (const rb of rows.filter(r => r.handle.toLowerCase() === bLower)) {
+    const ra = aByGame.get(rb.game_id);
+    if (!ra) continue;
+    if (ra.side === rb.side) {
+      togetherMaps += 1;
+    } else {
+      againstMaps += 1;
+      if (ra.score1 != null && ra.score2 != null) {
+        const aWon = ra.side === 1 ? ra.score1 > ra.score2 : ra.score2 > ra.score1;
+        if (aWon) aWinsAgainst += 1;
+        else if (ra.score1 !== ra.score2) bWinsAgainst += 1;
+      }
+    }
+  }
+
+  return reply({
+    a: buildPlayer(aHandle, aLower, pMeta.filter(p => p.handle.toLowerCase() === aLower)),
+    b: buildPlayer(bHandle, bLower, pMeta.filter(p => p.handle.toLowerCase() === bLower)),
+    h2h: { togetherMaps, againstMaps, aWinsAgainst, bWinsAgainst },
+  }, 200, PUBLIC_CACHE);
+}
+
 export async function handleFeed(request, env, url) {
   const path = url.pathname;
   if (path === '/internal/ingest') {
@@ -207,6 +522,8 @@ export async function handleFeed(request, env, url) {
   if (path === '/api/feed/meta') return getMeta(env);
   if (path === '/api/feed/schedule') return getSchedule(env, url);
   if (path === '/api/feed/players') return getPlayers(env);
+  if (path === '/api/feed/compare/teams') return getCompareTeams(env, url);
+  if (path === '/api/feed/compare/players') return getComparePlayers(env, url);
   let m;
   if ((m = path.match(/^\/api\/feed\/matches\/(\d+)$/))) return getMatch(env, Number(m[1]));
   if ((m = path.match(/^\/api\/feed\/rounds\/([^/]+)$/))) return getRound(env, decodeURIComponent(m[1]));

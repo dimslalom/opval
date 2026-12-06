@@ -94,16 +94,16 @@ export default function RosterTimeline({ rows, trackedSince, latestRead, reads =
     {former.length > 0 && <div className="tl-divider">
       <span>Former</span>
       {former.length > recentFormer.length && <button type="button" className="ghost" onClick={() => setAllFormer(v => !v)}>
-        {allFormer ? 'Show recent only' : `Show all ${former.length}`}
+        {allFormer ? 'Recent' : `All ${former.length}`}
       </button>}
     </div>}
     {shownFormer.map(row)}
     <div className="tl-legend" aria-hidden="true">
       <span><i className="tl-key-solid" />Listed</span>
-      <span><i className="tl-key-unsure" />Changed somewhere in this window</span>
-      {bands.length > 1 && <span><i className="tl-key-band" />One lineup</span>}
-      <span><i className="tl-key-read" />A read of the source</span>
-      {trackedSince > from && <span><i className="tl-key-untracked" />Not read yet</span>}
+      <span><i className="tl-key-unsure" />Change window</span>
+      {bands.length > 1 && <span><i className="tl-key-band" />Lineup era</span>}
+      <span><i className="tl-key-read" />Snapshot</span>
+      {trackedSince > from && <span><i className="tl-key-untracked" />Untracked</span>}
     </div>
   </div>;
 }

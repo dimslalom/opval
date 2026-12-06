@@ -57,8 +57,8 @@ function Frame() {
       </Hud>
       <Outlet />
       {!graph && <footer className="public-foot">
-        <span>Roster data from the Riot Games Global Contract Database.</span>
-        <span>Fan project, not endorsed by Riot Games.</span>
+        <span>Riot Global Contract Database</span>
+        <span>Unofficial fan project</span>
         <Link to="/legal">Legal</Link>
       </footer>}
     </div>

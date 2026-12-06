@@ -110,7 +110,7 @@ export default function Shell() {
           <button className="icon" aria-label="How to play" onClick={() => setSheet('help')}><Icon name="help" /></button>
         </div>
       </Hud>
-      {import.meta.env.DEV && sessionStorage.getItem('opval-offline-preview') === '1' && <div className="offline-banner" role="status">Offline test account · Sample matches and standings · Reload to reset</div>}
+      {import.meta.env.DEV && sessionStorage.getItem('opval-offline-preview') === '1' && <div className="offline-banner" role="status">Offline preview — sample matches and standings</div>}
       <main className={`page${matches ? ' page-dashboard' : ''}`}>
         <Outlet />
         {matches && <MatchDashboard bingo={bingo} needsBingo={needsBingo} />}

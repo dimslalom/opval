@@ -32,15 +32,15 @@ export default function SharedLineup() {
   const { title, createdAt, view } = state.data;
   return <section className="roster-page sandbox">
     <h1>{title}</h1>
-    <p className="note">A hypothetical lineup shared on {rosterDay(createdAt)}{view.baseTeam ? `, starting from ${view.baseTeam}` : ''}. Read only, and not a real roster or a prediction.</p>
+    <p className="team-meta"><span>Shared {rosterDay(createdAt)}</span>{view.baseTeam && <span>From {view.baseTeam}</span>}</p>
     <section className="roster-block">
-      <h2 className="sum"><b>{view.starters.filter(Boolean).length}</b><span>of 5 starters</span></h2>
+      <h2 className="sum"><b>{view.starters.filter(Boolean).length}</b><span>/ 5 Starters</span></h2>
       <ul className="lineup seats" style={{ '--n': 5 }}>{view.starters.map((s, i) => <Tile key={i} slot={s} />)}</ul>
     </section>
     {[['bench', 'Bench'], ['staff', 'Staff']].filter(([k]) => view[k].length).map(([k, label]) => <section key={k} className="roster-block">
       <h2 className="sum"><b>{view[k].length}</b><span>{label}</span></h2>
       <ul className="lineup">{view[k].map((s, i) => <Tile key={i} slot={s} />)}</ul>
     </section>)}
-    <p><Link className="secondary" to="/sandbox">Build your own in the sandbox</Link></p>
+    <p><Link className="team-pill" to="/sandbox">Open Sandbox</Link></p>
   </section>;
 }
